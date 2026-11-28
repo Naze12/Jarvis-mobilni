@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="bs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>J.A.R.V.I.S.</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#04070c">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<style>
+:root{--c:#3fe0ff;--a:#f5b83d;--bg:#04070c}*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:#d8f6ff;font:15px/1.45 ui-monospace,Consolas,monospace;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1}button{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:8px;padding:8px 14px}h1{font-size:18px;margin:0;color:var(--c);letter-spacing:.08em}h1 small{color:var(--a);font-size:11px}
+#bat{display:flex;gap:2px;margin-left:auto}#bat i{width:6px;height:12px;background:#17394d}#bat i.on{background:var(--c)}#bat.lo i.on{background:#ff3b53}
+.ib{background:none;border:1px solid var(--c);color:var(--c);border-radius:8px;padding:6px 10px}
+#hero{display:flex;justify-content:center;height:110px}#re{width:110px;height:110px}
+#log{flex:1;overflow-y:auto;padding:6px 14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:10px 12px;border:1px solid #17394d;border-radius:12px;background:#0b1620ee;white-space:pre-wrap;overflow-wrap:anywhere;position:relative}
+.m.me{align-self:flex-end;background:#10304aee}.m.err{color:#ff3b53}.m img{max-width:100%;border-radius:8px;display:block;margin-bottom:6px}
+.m .cp{position:absolute;right:6px;top:4px;opacity:.6;background:none;border:0;font-size:13px}
+#bar{display:flex;gap:6px;padding:8px 10px;align-items:flex-end}#t{flex:1;resize:none;max-height:110px;background:#0b1620;color:inherit;border:1px solid #17394d;border-radius:10px;padding:9px;font:inherit}
+#bar button{background:var(--c);color:#04070c;border:0;border-radius:10px;padding:10px 12px;font-weight:700}#bar #ph,#bar #mic{background:#0b1620;color:var(--c);border:1px solid var(--c)}
+#set{position:fixed;inset:0;background:#000c;display:none;align-items:center;justify-content:center;padding:16px}#set>div{background:#09131d;border:1px solid var(--c);border-radius:12px;padding:16px;width:100%;max-width:380px;display:flex;flex-direction:column;gap:9px}
+#set input,#set select{background:#04070c;color:inherit;border:1px solid #17394d;border-radius:8px;padding:9px;font:inherit}#set button{background:#0b1620;border:1px solid #17394d;border-radius:8px;padding:9px}#set .p{background:var(--c);color:#04070c;border:0;font-weight:700}
+.th{display:flex;gap:6px}.th button{flex:1}.th .s{border-color:var(--c);color:var(--c)}
+</style></head><body><canvas id="bg"></canvas>
+<header><h1>J.A.R.V.I.S <small>MK II</small></h1><div id="bat"></div><button class="ib" id="gear">⚙</button></header>
+<div id="hero"><canvas id="re" width="220" height="220"></canvas></div><div id="log"></div>
+<div id="bar"><button id="ph" title="Slika">📷</button><button id="mic">🎤</button><textarea id="t" rows="1" placeholder="Pitaj Jarvisa…"></textarea><button id="go">➤</button></div>
+<input type="file" id="f" accept="image/*" hidden>
+<div id="set"><div><b>OPCIJE</b><input id="k" type="password" placeholder="Google API ključ (aistudio.google.com/apikey)"><input id="n" placeholder="Tvoje ime">
+<div class="th" id="th"></div><label><input type="checkbox" id="v"> Jarvis govori naglas</label>
+<button id="sm">Prikaži pamćenje</button><button id="cm">Obriši pamćenje</button><button id="ch">Obriši historiju</button><button class="p" id="ok">Spremi</button><small id="ver"></small></div></div>
+<script>
+const $=s=>document.querySelector(s),VER=1,MODELS=['gemini-3.5-flash','gemini-2.5-flash'];
+const L=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},S=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let cfg=L('cfg',{key:'',name:'',theme:'iron',voice:true}),hist=L('hist',[]),mem=L('mem',[]),bat=L('bat',{d:'',u:0}),img=null;
+const TH={iron:['#3fe0ff','#f5b83d','#04070c'],spider:['#ff4141','#4a8cff','#07050a'],batman:['#f5c518','#aab4be','#050505'],matrix:['#2bff7a','#c8ff7a','#020a04']};
+const TOOLS=[{functionDeclarations:[{name:'zapamti',description:'Trajno zapamti informaciju o korisniku kad kaže zapamti',parameters:{type:'OBJECT',properties:{cinjenica:{type:'STRING'}},required:['cinjenica']}},{name:'zaboravi',description:'Briše zapamćeno koje sadrži riječ',parameters:{type:'OBJECT',properties:{kljucna_rijec:{type:'STRING'}},required:['kljucna_rijec']}}]}];
+const sys=()=>'Ti si JARVIS, lični asistent. Odgovaraj na bosanskom, kratko (1-3 rečenice) i bez tabela.'+(cfg.name?` Korisnika zovi "${cfg.name}".`:'')+(mem.length?'\nO korisniku pamtiš:\n- '+mem.join('\n- '):'')+' Za "zapamti ..." koristi alat zapamti, za "zaboravi ..." alat zaboravi.';
+const day=()=>new Date().toISOString().slice(0,10),cells=()=>{if(bat.d!=day())bat={d:day(),u:0};return Math.max(0,Math.ceil(10*(1-bat.u/100)))};
+function drawBat(){const k=cells();$('#bat').className=k<3?'lo':'';$('#bat').innerHTML=[...Array(10)].map((_,i)=>`<i class="${i<k?'on':''}"></i>`).join('')}
+function theme(){const[c,a,b]=TH[cfg.theme];const r=document.documentElement.style;r.setProperty('--c',c);r.setProperty('--a',a);r.setProperty('--bg',b);build()}
+function add(r,t,im){const d=document.createElement('div');d.className='m '+r;if(im){const i=new Image;i.src=im;d.appendChild(i)}d.appendChild(document.createTextNode(t));
+ if(r=='ai'){const b=document.createElement('button');b.className='cp';b.textContent='📋';b.onclick=()=>{navigator.clipboard.writeText(t);b.textContent='✓'};d.appendChild(b)}$('#log').appendChild(d);$('#log').scrollTop=1e9}
+function save(r,t){hist.push({r,t});hist=hist.slice(-100);S('hist',hist)}
+function say(t){if(!cfg.voice||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(t.replace(/[*_`#]/g,'')),v=speechSynthesis.getVoices().find(v=>/^(bs|hr|sr)/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}else u.lang='hr-HR';speechSynthesis.cancel();speechSynthesis.speak(u)}
+async function gem(c){for(const m of MODELS){const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${cfg.key}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:c,tools:TOOLS})});if(r.status==404)continue;const j=await r.json();if(!r.ok)throw Error(j.error?.message||r.status);return j}throw Error('Model nije dostupan.')}
+function tool(f){const a=f.args||{};if(f.name=='zapamti'){mem.push(a.cinjenica);S('mem',mem);return 'Zapamćeno.'}const n=mem.length;mem=mem.filter(x=>!x.toLowerCase().includes(String(a.kljucna_rijec).toLowerCase()));S('mem',mem);return 'Obrisano: '+(n-mem.length)}
+async function send(){const t=$('#t').value.trim();if(!t&&!img)return;if(!cfg.key){$('#set').style.display='flex';return}
+ const im=img;img=null;$('#ph').style.opacity=1;$('#t').value='';$('#t').style.height='';add('me',t||'(slika)',im);save('me',t||'(slika)');
+ const ctx=[];for(const m of hist.slice(-21,-1)){const r=m.r=='me'?'user':'model';if(ctx.length&&ctx.at(-1).role==r)continue;ctx.push({role:r,parts:[{text:m.t}]})}while(ctx.length&&ctx[0].role!='user')ctx.shift();while(ctx.length&&ctx.at(-1).role!='model')ctx.pop();
+ const parts=[];if(im)parts.push({inlineData:{mimeType:'image/jpeg',data:im.split(',')[1]}});parts.push({text:t||'Objasni šta je na slici.'});const c=[...ctx,{role:'user',parts}];let out='',cost=2+(im?6:0);
+ try{for(let i=0;i<3;i++){const j=await gem(c),p=j.candidates?.[0]?.content,fc=(p?.parts||[]).filter(x=>x.functionCall);if(fc.length){cost+=2;c.push(p);c.push({role:'user',parts:fc.map(x=>({functionResponse:{name:x.functionCall.name,response:{result:tool(x.functionCall)}}}))});continue}out=(p?.parts||[]).map(x=>x.text||'').join('');break}
+  out=out||'Gotovo.';add('ai',out);save('ai',out);say(out);cells();bat.u+=cost;S('bat',bat);drawBat()}catch(e){add('err','Greška: '+e.message)}}
+function resize(file){return new Promise(ok=>{const i=new Image;i.onload=()=>{const k=Math.min(1,1280/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};i.src=URL.createObjectURL(file)})}
+$('#ph').onclick=()=>$('#f').click();$('#f').onchange=async e=>{if(e.target.files[0]){img=await resize(e.target.files[0]);$('#ph').style.opacity=.4;$('#t').focus()}e.target.value=''};
+$('#go').onclick=send;$('#t').onkeydown=e=>{if(e.key=='Enter'&&!e.shiftKey&&!/Android|iPhone/i.test(navigator.userAgent)){e.preventDefault();send()}};$('#t').oninput=e=>{e.target.style.height='auto';e.target.style.height=e.target.scrollHeight+'px'};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;$('#mic').onclick=()=>{if(!SR)return add('err','Glasovni unos ovdje nije podržan (npr. iPhone ikonica na početnom ekranu). Kucaj ili koristi tastaturu 🎤.');const r=new SR();r.lang='bs-BA';r.onresult=e=>{$('#t').value=e.results[0][0].transcript;send()};r.onerror=e=>{if(e.error=='language-not-supported'){r.lang='hr-HR';r.start()}};r.start()};
+$('#gear').onclick=()=>{$('#k').value=cfg.key;$('#n').value=cfg.name;$('#v').checked=cfg.voice;$('#th').innerHTML=Object.keys(TH).map(k=>`<button data-k="${k}" class="${cfg.theme==k?'s':''}">${k.toUpperCase()}</button>`).join('');$('#set').style.display='flex'};
+$('#th').onclick=e=>{if(e.target.dataset.k){cfg.theme=e.target.dataset.k;[...$('#th').children].forEach(b=>b.className=b==e.target?'s':'');theme()}};
+$('#ok').onclick=()=>{cfg.key=$('#k').value.trim();cfg.name=$('#n').value.trim();cfg.voice=$('#v').checked;S('cfg',cfg);$('#set').style.display='none'};
+$('#sm').onclick=()=>alert(mem.length?mem.map(x=>'- '+x).join('\n'):'Još ništa ne pamtim.');$('#cm').onclick=()=>{mem=[];S('mem',mem)};$('#ch').onclick=()=>{hist=[];S('hist',hist);$('#log').innerHTML=''};$('#ver').textContent='verzija '+VER;
+// pozadina odijela + energija koja teče, reaktor
+let P=[],U=[],W=0,H=0,t=0,last=0;const mp=p=>{const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));return{p,c,L:c.at(-1)}};
+const at=(P,d)=>{d=Math.max(0,Math.min(d,P.L));let i=1;while(i<P.c.length-1&&P.c[i]<d)i++;const a=P.p[i-1],b=P.p[i],f=(d-P.c[i-1])/((P.c[i]-P.c[i-1])||1);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]};
+function build(){const c=$('#bg');W=c.width=innerWidth;H=c.height=innerHeight;P=[];const k=cfg.theme;
+ if(k=='iron'){const R=22,w=Math.sqrt(3)*R;for(let r=-1;r<H/(1.5*R)+2;r++)for(let q=-1;q<W/w+2;q++){const x=q*w+(r&1?w/2:0),y=r*1.5*R;P.push(mp([...Array(7)].map((_,i)=>[x+R*Math.cos((60*i-30)*Math.PI/180),y+R*Math.sin((60*i-30)*Math.PI/180)])))}}
+ else if(k=='spider'){const cx=W/2,cy=H*.25,n=14,M=Math.hypot(W,H);for(let i=0;i<n;i++){const a=2*Math.PI*i/n;P.push(mp([[cx,cy],[cx+M*Math.cos(a),cy+M*Math.sin(a)]]))}for(let r=34;r<M;r+=34)for(let i=0;i<n;i++){const a=2*Math.PI*i/n,b=2*Math.PI*(i+1)/n,m=(a+b)/2;P.push(mp([[cx+r*Math.cos(a),cy+r*Math.sin(a)],[cx+r*.92*Math.cos(m),cy+r*.92*Math.sin(m)],[cx+r*Math.cos(b),cy+r*Math.sin(b)]]))}}
+ else if(k=='batman'){for(let y=-12,j=0;y<H+26;y+=26,j++){const p=[];for(let x=-22;x<W+44;x+=22)p.push([x,y+((x/22)&1?12:0)]);P.push(mp(j&1?p.reverse():p))}}
+ else for(let x=8;x<W;x+=14)P.push(mp([[x,-10],[x,H+10]]));
+ const m=k=='matrix';U=[...Array(m?Math.floor(P.length*.8):14)].map((_,i)=>({p:m?i:Math.random()*P.length|0,d:-Math.random()*260,v:m?3+Math.random()*5:2+Math.random()*2,l:m?90+Math.random()*80:60+Math.random()*40}))}
+function bg(){const g=$('#bg').getContext('2d'),[cc,ac]=TH[cfg.theme];g.clearRect(0,0,W,H);g.lineWidth=1;g.globalAlpha=.1+.14*(.5+.5*Math.sin(t*.7));g.strokeStyle=cfg.theme=='batman'?ac:cc;g.beginPath();for(const p of P){g.moveTo(...p.p[0]);for(let i=1;i<p.p.length;i++)g.lineTo(...p.p[i])}g.stroke();
+ const pc=cfg.theme=='spider'?ac:cc;for(const u of U){const p=P[u.p];u.d+=u.v;if(u.d-u.l>p.L){u.p=Math.random()*P.length|0;u.d=-Math.random()*120;continue}
+  for(let s=0;s<3;s++){const d0=u.d-u.l+s*u.l/3,d1=d0+u.l/3;if(d1<0)continue;g.beginPath();for(let d=Math.max(0,d0);d<=d1;d+=6){const q=at(p,d);d==Math.max(0,d0)?g.moveTo(...q):g.lineTo(...q)}g.globalAlpha=.3+.25*s;g.strokeStyle=pc;g.lineWidth=1+s*.6;g.stroke()}}
+ g.globalAlpha=1;const gr=g.createLinearGradient(0,0,0,H*.4);gr.addColorStop(0,'rgba(0,0,0,.6)');gr.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=gr;g.fillRect(0,0,W,H*.4)}
+function reactor(){const g=$('#re').getContext('2d'),[cc,ac]=TH[cfg.theme],s=110;g.clearRect(0,0,220,220);g.save();g.translate(s,s);g.strokeStyle=cc;g.lineWidth=2;for(let k=0;k<3;k++){g.beginPath();g.arc(0,0,92,t*.9+k*2.09,t*.9+k*2.09+1.35);g.stroke()}
+ g.strokeStyle=ac;g.lineWidth=2;for(let k=0;k<12;k++){g.beginPath();g.arc(0,0,76,-t*1.2+k*.52,-t*1.2+k*.52+.2);g.stroke()}g.strokeStyle=cc;g.lineWidth=1;g.beginPath();g.arc(0,0,58,0,7);g.stroke();
+ g.lineWidth=14;g.strokeStyle=cc+'66';for(let k=0;k<10;k++){g.beginPath();g.arc(0,0,42,k*.628+.1,k*.628+.52);g.stroke()}const r=22*(1+.12*Math.sin(t*3)),gr=g.createRadialGradient(0,0,0,0,0,r*2);gr.addColorStop(0,'#fff');gr.addColorStop(.4,cc);gr.addColorStop(1,'transparent');g.fillStyle=gr;g.beginPath();g.arc(0,0,r*2,0,7);g.fill();g.restore()}
+function loop(ts){requestAnimationFrame(loop);if(ts-last<33)return;last=ts;t+=.04;bg();reactor()}
+addEventListener('resize',build);theme();drawBat();hist.forEach(m=>add(m.r,m.t));if(!cfg.key)$('#set').style.display='flex';requestAnimationFrame(loop);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').then(r=>r.update());
+</script></body></html>
